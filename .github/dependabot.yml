@@ -1,0 +1,81 @@
+# Keeps dependencies current (ADR-043). Security fixes come as their own PRs as soon as an advisory
+# is published, whatever this schedule says, once "Dependabot security updates" is on in the
+# repository settings. The weekly runs below are routine version bumps, grouped so they arrive as
+# a few PRs on Monday morning instead of one per package. CI must pass before merging, and merging
+# to main deploys, so read the PR before merging it.
+version: 2
+
+updates:
+  # NuGet: versions are central, in Directory.Packages.props.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    open-pull-requests-limit: 5
+    groups:
+      nuget-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The React app. Dev tooling (Vite, TypeScript) is grouped apart from what ships to browsers.
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    open-pull-requests-limit: 5
+    groups:
+      npm-production:
+        dependency-type: production
+        update-types: [minor, patch]
+      npm-development:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # The SignalR client tracks the server's .NET major version; move them together by hand.
+      - dependency-name: "@microsoft/signalr"
+        update-types: [version-update:semver-major]
+
+  # Base images in the Dockerfile (node, .NET SDK and runtime).
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    ignore:
+      # .NET and Node majors are a deliberate upgrade (global.json, TargetFramework, CI), not a bump.
+      - dependency-name: "mcr.microsoft.com/dotnet/*"
+        update-types: [version-update:semver-major]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+
+  # Images in Compose files: local Postgres (/) and the server's Caddy and backup Postgres (/infra).
+  - package-ecosystem: docker-compose
+    directories: [/, /infra]
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    ignore:
+      # A Postgres major changes the dump format and must match Neon's version; upgrade by hand.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+
+  # Actions used by the workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    groups:
+      actions:
+        patterns: ["*"]

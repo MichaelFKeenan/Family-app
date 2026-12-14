@@ -6,7 +6,7 @@ Design doc and decision log: https://claude.ai/code/artifact/d76d14ee-5270-4a19-
 
 ## Status
 
-_Last updated: 18 Oct 2026. Update this section in the same commit that finishes a step._
+_Last updated: 14 Dec 2026. Update this section in the same commit that finishes a step._
 
 **Live:** https://65-109-172-182.sslip.io on a fixed-price Hetzner server (ADR-034), first deployed 13 Oct 2026. Every green push to `main` deploys automatically.
 
@@ -27,6 +27,7 @@ _Last updated: 18 Oct 2026. Update this section in the same commit that finishes
 - Agents (ADR-039, ADR-040, ADR-041): personal access tokens (`/api/identity/tokens`, `.AllowAccessTokens()` on tasks, shopping and members; Agent tokens in the web app). MCP server in `tools/FamilyApp.Mcp` with 13 tools (no deletes), run locally over stdio (`.mcp.json`) or hosted at `/mcp` for any MCP client with a bearer token: same image, second Compose service, forwards each caller's token to the API. `brain-dump` skill in `.claude/skills/`. Tried by the owner on 18 Oct 2026.
 - **Phase 1 done, 18 Oct 2026:** the owner checked the live site end to end, and the restore drill restored a nightly backup successfully.
 - Phase 2, step 1: live updates (ADR-042). SignalR hub at `/api/live` (cookie only); after a write commits, each household (or, for personal tasks, the owner) gets one `changed` message naming the stale query keys, and browsers refetch them through the API. A `ready` message after joining groups triggers a full refetch, covering reconnects. Interval polling removed. Owner confirmed it working on the live site, 18 Oct 2026.
+- Dependency security (ADR-043): Dependabot opens weekly grouped updates for NuGet, npm, Docker, Compose images and GitHub Actions; the `Vulnerability check` workflow fails on high or critical advisories (every push, PR and daily) without blocking deploys.
 
 **Open questions**
 
@@ -43,6 +44,7 @@ _Last updated: 18 Oct 2026. Update this section in the same commit that finishes
 - [ ] Delete the Fly app and the `FLY_API_TOKEN` GitHub secret (no longer used).
 - [ ] Pin the server's SSH host key as a secret instead of trusting it on each deploy (ADR-034).
 - [ ] Rate limiting, if availability ever matters (the owner prioritises cost, and an attack can't raise the bill). `/api/health` is public and queries Postgres on every call, as does each `/mcp` call with a bad token, so a flood could use up Neon's free compute hours and pause the database until next month. Options: cache or rate-limit `/api/health`, ASP.NET Core's rate limiter per IP for anonymous requests, Cloudflare's free plan in front.
+- [ ] Turn on Dependabot alerts and security updates in the repo settings (Security → Code security), if not already on; Dependabot's security PRs depend on it.
 - [ ] Buy a real domain and move off sslip.io (then update the `DOMAIN` secret and the Google redirect URI).
 
 **Decisions not visible in the code**
