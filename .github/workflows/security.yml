@@ -1,0 +1,78 @@
+name: Vulnerability check
+
+# Fails when a dependency has a known high or critical vulnerability (ADR-043). It is a separate
+# workflow from CI on purpose: a newly published advisory turns this red, but does not block an
+# unrelated fix from deploying. The daily run catches advisories published while nothing is
+# being pushed; GitHub emails the owner when a scheduled run fails.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nuget:
+    name: NuGet packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore FamilyApp.slnx
+
+      # Direct and transitive packages, checked against the GitHub Advisory Database.
+      - name: Check for vulnerable packages
+        run: |
+          dotnet package list --project FamilyApp.slnx --vulnerable --include-transitive --format json > vulnerable.json
+          python3 - <<'PY'
+          import json, sys
+          report = json.load(open("vulnerable.json"))
+          found, blocking = set(), False
+          for project in report.get("projects", []):
+              for framework in project.get("frameworks", []):
+                  for kind in ("topLevelPackages", "transitivePackages"):
+                      for package in framework.get(kind, []):
+                          for v in package.get("vulnerabilities", []):
+                              severity = v.get("severity", "")
+                              key = (package["id"], package.get("resolvedVersion"), severity, v.get("advisoryurl", ""))
+                              if key in found:
+                                  continue
+                              found.add(key)
+                              level = "error" if severity in ("High", "Critical") else "warning"
+                              blocking |= level == "error"
+                              print(f"::{level} title={package['id']} {package.get('resolvedVersion')}::{severity}: {v.get('advisoryurl', '')}")
+          if not found:
+              print("No known vulnerable NuGet packages.")
+          sys.exit(1 if blocking else 0)
+          PY
+
+  npm:
+    name: npm packages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      # Only what ships to browsers can fail the check; dev tooling (Vite, TypeScript) never runs
+      # in production, so its advisories are reported without failing.
+      - name: Check shipped packages
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Report dev tooling
+        if: always()
+        run: npm audit || echo "::warning title=npm dev dependencies::npm audit found issues in dev tooling; see the log."
